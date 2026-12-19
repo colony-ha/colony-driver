@@ -17,6 +17,7 @@ OutputBaseFilename=COLONY-DRIVER-HUB-Setup-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\app\ColonyDriverHub\colony-driver-hub.ico
 UninstallDisplayName={#AppName}
 ArchitecturesInstallIn64BitMode=x64
 Uninstallable=yes
