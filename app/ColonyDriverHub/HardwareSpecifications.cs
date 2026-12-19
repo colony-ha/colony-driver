@@ -90,7 +90,8 @@ public static class HardwareSpecifications
 
         var totalRam = memoryModules.Aggregate(0UL, (sum, item) => sum + item.capacityBytes);
         var boot = ParseWmiDate(S(os, "LastBootUpTime"));
-        var uptime = boot.HasValue ? (DateTime.Now - boot.Value).ToString(@"d' days 'h' hours 'm' minutes") : "";
+        var elapsed = boot.HasValue ? DateTime.Now - boot.Value : TimeSpan.Zero;
+        var uptime = boot.HasValue ? $"{(int)elapsed.TotalDays} days {elapsed.Hours} hours {elapsed.Minutes} minutes" : "";
 
         return new {
             generatedAt = DateTimeOffset.Now,
