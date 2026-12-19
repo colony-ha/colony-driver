@@ -2,11 +2,13 @@ name: Build Windows app and installer
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
-      - "app/**"
-      - "installer/**"
-      - ".github/workflows/build-windows-app.yml"
+      - 'app/**'
+      - 'installer/**'
+      - 'scripts/**'
+      - '.github/workflows/build-windows-app.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,6 +16,7 @@ permissions:
 
 jobs:
   build:
+    name: Build, browser-test, and package
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -22,20 +25,12 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: '8.0.x'
 
       - name: Publish hidden background agent
-        run: >-
-          dotnet publish app/ColonyDriverHub/ColonyDriverHub.csproj
-          --configuration Release
-          --runtime win-x64
-          --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -p:DebugType=None
-          -p:DebugSymbols=false
-          --output publish
+        shell: pwsh
+        run: |
+          dotnet publish app/ColonyDriverHub/ColonyDriverHub.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false --output publish
 
       - name: Install Chromium browser test
         shell: pwsh
@@ -43,71 +38,26 @@ jobs:
           npm install --no-save playwright
           npx playwright install chromium
 
-      - name: Test local agent browser connection before packaging
+      - name: Test actual Chromium connection from the website origin
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
-          $origin = "https://colony-driver.pages.dev"
-          $agentPath = (Resolve-Path "publish/COLONY-DRIVER-HUB.exe").Path
+          $ErrorActionPreference = 'Stop'
+          $origin = 'https://colony-driver.pages.dev'
+          $agentPath = (Resolve-Path 'publish/COLONY-DRIVER-HUB.exe').Path
           $agent = Start-Process -FilePath $agentPath -PassThru -WindowStyle Hidden
           try {
-            $base = "http://127.0.0.1:47831"
             $health = $null
             for ($i = 0; $i -lt 30; $i++) {
               try {
-                $health = Invoke-WebRequest -Uri "$base/health" -Headers @{ Origin = $origin } -TimeoutSec 3
+                $health = Invoke-WebRequest -Uri 'http://127.0.0.1:47831/health' -Headers @{ Origin = $origin } -TimeoutSec 3
                 break
               } catch { Start-Sleep -Seconds 1 }
             }
             if ($null -eq $health -or $health.StatusCode -ne 200) {
-              throw "Agent health endpoint did not respond with HTTP 200."
+              throw 'Agent health endpoint did not respond with HTTP 200.'
             }
-
-            $preflightHeaders = @{
-              Origin = $origin
-              "Access-Control-Request-Method" = "POST"
-              "Access-Control-Request-Headers" = "content-type"
-              "Access-Control-Request-Private-Network" = "true"
-            }
-            $preflight = Invoke-WebRequest -Uri $base -Method Options -Headers $preflightHeaders -TimeoutSec 5
-            if ($preflight.StatusCode -ne 204) { throw "CORS preflight did not return HTTP 204." }
-            if ($preflight.Headers["Access-Control-Allow-Origin"] -ne $origin) { throw "CORS origin was not allowed." }
-            if ($preflight.Headers["Access-Control-Allow-Private-Network"] -ne "true") { throw "Private Network Access was not allowed." }
-            if ($preflight.Headers["Access-Control-Allow-Methods"] -notmatch "POST") { throw "POST was not allowed by CORS." }
-            if ($preflight.Headers["Access-Control-Allow-Headers"] -notmatch "Content-Type") { throw "Content-Type was not allowed by CORS." }
-
-            $scan = Invoke-RestMethod -Uri "$base/scan" -Method Post -Headers @{ Origin = $origin } -ContentType "application/json" -Body "{}" -TimeoutSec 90
-            if ($null -eq $scan.computer -or $null -eq $scan.devices) { throw "Scan response did not contain computer and devices data." }
-            if ($scan.devices.Count -lt 1) { throw "Scan returned no Plug and Play devices on the Windows runner." }
-            Write-Host "PASS: health endpoint, browser CORS/PNA preflight, POST scan, and device JSON response."
-            Write-Host "Devices returned by runner: $($scan.devices.Count)"
-
-            @'
-const { chromium } = require("playwright");
-(async () => {
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const page = await browser.newPage();
-    page.on("console", msg => console.log("BROWSER:", msg.type(), msg.text()));
-    page.on("pageerror", err => console.log("PAGEERROR:", err.message));
-    await page.goto("https://colony-driver.pages.dev/", { waitUntil: "domcontentloaded", timeout: 60000 });
-    const result = await page.evaluate(async () => {
-      const health = await fetch("http://127.0.0.1:47831/health", { mode: "cors" });
-      if (!health.ok) throw new Error("Browser health fetch HTTP " + health.status);
-      const scan = await fetch("http://127.0.0.1:47831/scan", {
-        method: "POST", mode: "cors", headers: { "Content-Type": "application/json" }, body: "{}"
-      });
-      if (!scan.ok) throw new Error("Browser scan fetch HTTP " + scan.status);
-      const data = await scan.json();
-      if (!data.computer || !Array.isArray(data.devices) || data.devices.length < 1)
-        throw new Error("Browser received invalid/empty scan JSON");
-      return { deviceCount: data.devices.length, computer: data.computer };
-    });
-    console.log("REAL CHROMIUM PASS:", JSON.stringify(result));
-  } finally { await browser.close(); }
-})().catch(e => { console.error("REAL CHROMIUM FAIL:", e); process.exit(1); });
-'@ | Set-Content -Encoding UTF8 browser-connection-test.cjs
-            node browser-connection-test.cjs
+            node scripts/browser-connection-test.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Chromium could not complete the website-to-agent scan.' }
           }
           finally {
             if ($null -ne $agent -and -not $agent.HasExited) {
@@ -116,11 +66,12 @@ const { chromium } = require("playwright");
           }
 
       - name: Install Inno Setup
+        shell: pwsh
         run: choco install innosetup --yes --no-progress
 
       - name: Build single-file Windows installer
         shell: pwsh
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "installer\COLONY-DRIVER-HUB.iss"'
+        run: '& "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe" "installer\\COLONY-DRIVER-HUB.iss"'
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
