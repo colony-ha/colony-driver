@@ -12,7 +12,7 @@ DefaultDirName={localappdata}\Programs\COLONY DRIVER HUB
 DefaultGroupName=COLONY DRIVER HUB
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=installer-output
+OutputDir=..\installer-output
 OutputBaseFilename=COLONY-DRIVER-HUB-Setup-x64
 Compression=lzma2
 SolidCompression=yes
@@ -22,7 +22,7 @@ ArchitecturesInstallIn64BitMode=x64
 Uninstallable=yes
 
 [Files]
-Source: "publish\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "COLONY DRIVER HUB"; ValueData: """{app}\{#AppExeName}"""; Flags: uninsdeletevalue
