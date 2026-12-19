@@ -20,7 +20,7 @@ const { chromium } = require("playwright");
 
     // Simulate the user's explicit approval for this origin only.
     // This keeps Chromium LNA enabled; it does not bypass browser security.
-    await context.grantPermissions(["loopback-network"], { origin });
+    await context.grantPermissions(["local-network-access"], { origin });
     const granted = await page.evaluate(async () =>
       (await navigator.permissions.query({ name: "loopback-network" })).state
     );
