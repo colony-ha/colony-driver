@@ -3,9 +3,10 @@ namespace ColonyDriverHub;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static async Task Main()
     {
-        ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm());
+        // The customer-facing interface is the website. This process stays
+        // hidden and exposes a loopback-only API for the approved website.
+        await LocalAgent.RunAsync();
     }
 }
