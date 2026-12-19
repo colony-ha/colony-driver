@@ -70,8 +70,17 @@ internal static class LocalAgent
                 }
                 if (path == "/scan" && method == "POST")
                 {
-                    var report = await Task.Run(DeviceScanner.Scan);
-                    await RespondAsync(stream, 200, "OK", report, origin);
+                    try
+                    {
+                        var report = await Task.Run(DeviceScanner.Scan);
+                        await RespondAsync(stream, 200, "OK", report, origin);
+                    }
+                    catch (Exception scanError)
+                    {
+                        WriteLog("Device scan failed: " + scanError);
+                        await RespondAsync(stream, 500, "Internal Server Error",
+                            new { error = "scan_failed", message = scanError.Message }, origin);
+                    }
                     return;
                 }
                 await RespondAsync(stream, 404, "Not Found", new { error = "not_found" }, origin);
