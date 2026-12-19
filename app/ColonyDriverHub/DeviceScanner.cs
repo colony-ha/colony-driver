@@ -23,8 +23,9 @@ public static class DeviceScanner
                 int? code = ReadInt(item, "ConfigManagerErrorCode");
                 var status = ReadString(item, "Status");
                 var category = code == 28 ? "missing"
-                    : (code.GetValueOrDefault() != 0 || !string.Equals(status, "OK", StringComparison.OrdinalIgnoreCase))
-                        ? "problem" : "working";
+                    : code.HasValue && code.Value != 0 ? "problem"
+                    : code == 0 && string.Equals(status, "OK", StringComparison.OrdinalIgnoreCase) ? "working"
+                    : "unknown";
 
                 drivers.TryGetValue(id, out var driver);
                 report.Devices.Add(new DeviceInfo
@@ -44,7 +45,7 @@ public static class DeviceScanner
             }
         }
 
-        report.Devices = report.Devices.OrderBy(d => d.Category == "missing" ? 0 : d.Category == "problem" ? 1 : 2)
+        report.Devices = report.Devices.OrderBy(d => d.Category == "missing" ? 0 : d.Category == "problem" ? 1 : d.Category == "unknown" ? 2 : 3)
             .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
         return report;
     }
