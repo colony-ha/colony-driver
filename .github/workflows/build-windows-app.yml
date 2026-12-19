@@ -37,6 +37,12 @@ jobs:
           -p:DebugSymbols=false
           --output publish
 
+      - name: Install Chromium browser test
+        shell: pwsh
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+
       - name: Test local agent browser connection before packaging
         shell: pwsh
         run: |
@@ -75,6 +81,33 @@ jobs:
             if ($scan.devices.Count -lt 1) { throw "Scan returned no Plug and Play devices on the Windows runner." }
             Write-Host "PASS: health endpoint, browser CORS/PNA preflight, POST scan, and device JSON response."
             Write-Host "Devices returned by runner: $($scan.devices.Count)"
+
+            @'
+const { chromium } = require("playwright");
+(async () => {
+  const browser = await chromium.launch({ headless: true, args: ["--disable-features=BlockInsecurePrivateNetworkRequests"] });
+  try {
+    const page = await browser.newPage();
+    page.on("console", msg => console.log("BROWSER:", msg.type(), msg.text()));
+    page.on("pageerror", err => console.log("PAGEERROR:", err.message));
+    await page.goto("https://colony-driver.pages.dev/", { waitUntil: "domcontentloaded", timeout: 60000 });
+    const result = await page.evaluate(async () => {
+      const health = await fetch("http://127.0.0.1:47831/health", { mode: "cors" });
+      if (!health.ok) throw new Error("Browser health fetch HTTP " + health.status);
+      const scan = await fetch("http://127.0.0.1:47831/scan", {
+        method: "POST", mode: "cors", headers: { "Content-Type": "application/json" }, body: "{}"
+      });
+      if (!scan.ok) throw new Error("Browser scan fetch HTTP " + scan.status);
+      const data = await scan.json();
+      if (!data.computer || !Array.isArray(data.devices) || data.devices.length < 1)
+        throw new Error("Browser received invalid/empty scan JSON");
+      return { deviceCount: data.devices.length, computer: data.computer };
+    });
+    console.log("REAL CHROMIUM PASS:", JSON.stringify(result));
+  } finally { await browser.close(); }
+})().catch(e => { console.error("REAL CHROMIUM FAIL:", e); process.exit(1); });
+'@ | Set-Content -Encoding UTF8 browser-connection-test.cjs
+            node browser-connection-test.cjs
           }
           finally {
             if ($null -ne $agent -and -not $agent.HasExited) {
