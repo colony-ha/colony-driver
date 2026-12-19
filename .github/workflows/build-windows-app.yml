@@ -37,6 +37,51 @@ jobs:
           -p:DebugSymbols=false
           --output publish
 
+      - name: Test local agent browser connection before packaging
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $origin = "https://colony-driver.pages.dev"
+          $agentPath = (Resolve-Path "publish/COLONY-DRIVER-HUB.exe").Path
+          $agent = Start-Process -FilePath $agentPath -PassThru -WindowStyle Hidden
+          try {
+            $base = "http://127.0.0.1:47831"
+            $health = $null
+            for ($i = 0; $i -lt 30; $i++) {
+              try {
+                $health = Invoke-WebRequest -Uri "$base/health" -Headers @{ Origin = $origin } -TimeoutSec 3
+                break
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if ($null -eq $health -or $health.StatusCode -ne 200) {
+              throw "Agent health endpoint did not respond with HTTP 200."
+            }
+
+            $preflightHeaders = @{
+              Origin = $origin
+              "Access-Control-Request-Method" = "POST"
+              "Access-Control-Request-Headers" = "content-type"
+              "Access-Control-Request-Private-Network" = "true"
+            }
+            $preflight = Invoke-WebRequest -Uri $base -Method Options -Headers $preflightHeaders -TimeoutSec 5
+            if ($preflight.StatusCode -ne 204) { throw "CORS preflight did not return HTTP 204." }
+            if ($preflight.Headers["Access-Control-Allow-Origin"] -ne $origin) { throw "CORS origin was not allowed." }
+            if ($preflight.Headers["Access-Control-Allow-Private-Network"] -ne "true") { throw "Private Network Access was not allowed." }
+            if ($preflight.Headers["Access-Control-Allow-Methods"] -notmatch "POST") { throw "POST was not allowed by CORS." }
+            if ($preflight.Headers["Access-Control-Allow-Headers"] -notmatch "Content-Type") { throw "Content-Type was not allowed by CORS." }
+
+            $scan = Invoke-RestMethod -Uri "$base/scan" -Method Post -Headers @{ Origin = $origin } -ContentType "application/json" -Body "{}" -TimeoutSec 90
+            if ($null -eq $scan.computer -or $null -eq $scan.devices) { throw "Scan response did not contain computer and devices data." }
+            if ($scan.devices.Count -lt 1) { throw "Scan returned no Plug and Play devices on the Windows runner." }
+            Write-Host "PASS: health endpoint, browser CORS/PNA preflight, POST scan, and device JSON response."
+            Write-Host "Devices returned by runner: $($scan.devices.Count)"
+          }
+          finally {
+            if ($null -ne $agent -and -not $agent.HasExited) {
+              Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
