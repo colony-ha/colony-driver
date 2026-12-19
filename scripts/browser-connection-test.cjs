@@ -26,6 +26,16 @@ const { chromium } = require("playwright");
     );
     if (granted !== "granted") throw new Error("Chromium did not grant loopback-network.");
 
+    const diagnostic = await page.evaluate(async () => {
+      const response = await fetch("http://127.0.0.1:47831/specifications", {
+        mode: "cors", cache: "no-store", targetAddressSpace: "loopback"
+      });
+      return { status: response.status, body: await response.text() };
+    });
+    console.log("SPECIFICATIONS ENDPOINT DIAGNOSTIC:", JSON.stringify(diagnostic));
+    if (diagnostic.status !== 200)
+      throw new Error("Specifications endpoint failed: HTTP " + diagnostic.status + " " + diagnostic.body);
+
     await page.locator("#scanBtn").click();
     await page.waitForFunction(() =>
       (document.querySelector("#scanSummary")?.textContent || "").includes("Scan completed.") ||
