@@ -41,6 +41,21 @@ const { chromium } = require("playwright");
     if (!result.summary.includes("Scan completed.") || result.deviceCount < 1)
       throw new Error("Chromium scan returned incomplete data: " + JSON.stringify(result));
     console.log("REAL CHROMIUM LNA PASS:", JSON.stringify({ initialPermission, granted, ...result }));
+
+    await page.locator("#specsBtn").click();
+    await page.waitForFunction(() =>
+      (document.querySelector("#specsSummary")?.textContent || "").includes("PC specifications loaded.") ||
+      (document.querySelector("#specsSummary")?.textContent || "").includes("Could not read")
+    , { timeout: 60000 });
+    const specs = await page.evaluate(() => ({
+      summary: document.querySelector("#specsSummary")?.textContent || "",
+      cards: document.querySelectorAll("#specGrid .spec-card").length,
+      text: document.querySelector("#specGrid")?.textContent || ""
+    }));
+    if (!specs.summary.includes("PC specifications loaded.") || specs.cards < 3 ||
+        !specs.text.includes("PROCESSOR") || !specs.text.includes("MEMORY / RAM"))
+      throw new Error("PC specifications endpoint returned incomplete data: " + JSON.stringify(specs));
+    console.log("REAL CHROMIUM SPECIFICATIONS PASS:", JSON.stringify({ summary: specs.summary, cards: specs.cards }));
     await context.close();
   } finally {
     await browser.close();
