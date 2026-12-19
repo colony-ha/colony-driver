@@ -158,8 +158,15 @@ public static class HardwareSpecifications
         ? $"{bytes / (1024d * 1024 * 1024):0.##} GB"
         : bytes >= 1024UL * 1024 ? $"{bytes / (1024d * 1024):0.##} MB" : $"{bytes:N0} bytes";
 
-    private static string NetworkSpeed(ulong bits) => bits == 0 ? "" : bits >= 1_000_000_000
-        ? $"{bits / 1_000_000_000d:0.##} Gbps" : $"{bits / 1_000_000d:0.##} Mbps";
+    private static string NetworkSpeed(ulong bits)
+    {
+        // WMI can expose ulong.MaxValue as an uninitialized/sentinel speed.
+        // Ignore impossible values instead of presenting a fabricated network rate.
+        if (bits == 0 || bits > 1_000_000_000_000UL) return "";
+        return bits >= 1_000_000_000
+            ? $"{bits / 1_000_000_000d:0.##} Gbps"
+            : $"{bits / 1_000_000d:0.##} Mbps";
+    }
 
     private static string Resolution(int width, int height) => width > 0 && height > 0 ? $"{width} × {height}" : "";
 
