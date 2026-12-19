@@ -58,6 +58,24 @@ internal static class LocalAgent
                 if (!AllowedOrigins.Contains(origin))
                 { await RespondAsync(stream, 403, "Forbidden", new { error = "origin_not_allowed" }); return; }
 
+                if (headers.ContainsKey("Transfer-Encoding"))
+                { await RespondAsync(stream, 400, "Bad Request", new { error = "unsupported_transfer_encoding" }, origin); return; }
+
+                if (headers.TryGetValue("Content-Length", out var lengthText))
+                {
+                    if (!int.TryParse(lengthText, out var bodyLength) || bodyLength < 0 || bodyLength > 8192)
+                    { await RespondAsync(stream, 413, "Payload Too Large", new { error = "invalid_body_length" }, origin); return; }
+                    var remaining = bodyLength;
+                    var buffer = new byte[Math.Min(remaining, 2048)];
+                    while (remaining > 0)
+                    {
+                        var read = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, remaining)));
+                        if (read == 0)
+                        { await RespondAsync(stream, 400, "Bad Request", new { error = "incomplete_request_body" }, origin); return; }
+                        remaining -= read;
+                    }
+                }
+
                 if (method == "OPTIONS")
                 {
                     await RespondAsync(stream, 204, "No Content", null, origin, true);
