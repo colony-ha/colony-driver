@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -27,6 +27,40 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
+      - name: Create COLONY application icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = New-Object System.Drawing.Bitmap 256, 256
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+          $graphics.Clear([System.Drawing.Color]::Transparent)
+          $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+          $rect = New-Object System.Drawing.Rectangle 8, 8, 240, 240
+          $path.AddArc(8, 8, 48, 48, 180, 90)
+          $path.AddArc(200, 8, 48, 48, 270, 90)
+          $path.AddArc(200, 200, 48, 48, 0, 90)
+          $path.AddArc(8, 200, 48, 48, 90, 90)
+          $path.CloseFigure()
+          $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+            (New-Object System.Drawing.Point 0, 0),
+            (New-Object System.Drawing.Point 256, 256),
+            ([System.Drawing.Color]::FromArgb(255, 48, 222, 235)),
+            ([System.Drawing.Color]::FromArgb(255, 119, 91, 226)))
+          $graphics.FillPath($brush, $path)
+          $font = New-Object System.Drawing.Font('Segoe UI', 142, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+          $format = New-Object System.Drawing.StringFormat
+          $format.Alignment = [System.Drawing.StringAlignment]::Center
+          $format.LineAlignment = [System.Drawing.StringAlignment]::Center
+          $white = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+          $graphics.DrawString('C', $font, $white, (New-Object System.Drawing.RectangleF 0, 0, 256, 256), $format)
+          $iconPath = Join-Path (Get-Location) 'app/ColonyDriverHub/colony-driver-hub.ico'
+          $handle = $bitmap.GetHicon()
+          $icon = [System.Drawing.Icon]::FromHandle($handle)
+          $stream = [System.IO.File]::Create($iconPath)
+          try { $icon.Save($stream) } finally { $stream.Dispose(); $icon.Dispose(); $graphics.Dispose(); $bitmap.Dispose(); $font.Dispose(); $brush.Dispose(); $path.Dispose(); $format.Dispose(); $white.Dispose() }
+          if ((Get-Item $iconPath).Length -lt 1000) { throw 'Generated application icon is unexpectedly small.' }
 
       - name: Publish hidden background agent
         shell: pwsh
@@ -80,3 +114,17 @@ jobs:
           name: COLONY-DRIVER-HUB-Setup-x64
           path: installer-output/COLONY-DRIVER-HUB-Setup-x64.exe
           if-no-files-found: error
+
+      - name: Publish direct-download GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: COLONY DRIVER HUB - Latest
+          body: |
+            Latest tested COLONY DRIVER HUB installer for Windows 10/11 (64-bit).
+            Download the Setup.exe asset below and run it to install the background agent.
+          files: installer-output/COLONY-DRIVER-HUB-Setup-x64.exe
+          overwrite_files: true
+          make_latest: true
+          prerelease: false
+          draft: false
