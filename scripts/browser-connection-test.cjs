@@ -35,6 +35,10 @@ const { chromium } = require("playwright");
     console.log("SPECIFICATIONS ENDPOINT DIAGNOSTIC:", JSON.stringify(diagnostic));
     if (diagnostic.status !== 200)
       throw new Error("Specifications endpoint failed: HTTP " + diagnostic.status + " " + diagnostic.body);
+    const diagnosticData = JSON.parse(diagnostic.body);
+    const networkSpeeds = (diagnosticData.network || []).map(adapter => adapter.speed || "");
+    if (networkSpeeds.some(speed => /9223372036|1844674407/i.test(speed)))
+      throw new Error("Invalid WMI network speed leaked into specifications: " + JSON.stringify(networkSpeeds));
 
     await page.locator("#scanBtn").click();
     await page.waitForFunction(() =>
