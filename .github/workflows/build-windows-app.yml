@@ -42,7 +42,7 @@ jobs:
 
       - name: Build single-file Windows installer
         shell: pwsh
-        run: '& "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe" "installer\COLONY-DRIVER-HUB.iss"'
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "installer\COLONY-DRIVER-HUB.iss"'
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
