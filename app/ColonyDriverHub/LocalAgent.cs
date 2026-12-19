@@ -97,7 +97,7 @@ internal static class LocalAgent
                     {
                         WriteLog("Hardware specifications read failed: " + specsError);
                         await RespondAsync(stream, 500, "Internal Server Error",
-                            new { error = "specifications_failed", message = specsError.Message }, origin);
+                            new { error = "specifications_failed", message = specsError.Message, diagnostic = specsError.ToString() }, origin);
                     }
                     return;
                 }
