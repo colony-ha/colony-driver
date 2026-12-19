@@ -22,12 +22,13 @@ public sealed class MainForm : Form
         ForeColor = Color.FromArgb(242, 237, 224);
         Font = new Font("Segoe UI", 9.5f);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22), RowCount = 5, ColumnCount = 1, BackColor = BackColor };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22), RowCount = 6, ColumnCount = 1, BackColor = BackColor };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         Controls.Add(root);
 
         var heading = new Label { Text = "COLONY  DRIVER HUB", Dock = DockStyle.Fill, Font = new Font("Segoe UI", 23, FontStyle.Bold), ForeColor = Color.FromArgb(216, 180, 91), TextAlign = ContentAlignment.MiddleLeft };
@@ -71,11 +72,10 @@ public sealed class MainForm : Form
         _computer.TextAlign = ContentAlignment.MiddleLeft;
         root.Controls.Add(_computer, 0, 4);
 
-        _status.Text = "This app only reads device information. It does not install or change drivers.";
+        _status.Text = "Read-only scan. No drivers or Windows settings are changed.";
         _status.ForeColor = Color.Gray;
-        _status.Dock = DockStyle.Bottom;
-        _status.Height = 22;
-        root.Controls.Add(_status, 0, 4);
+        _status.Dock = DockStyle.Fill;
+        root.Controls.Add(_status, 0, 5);
     }
 
     private static void StyleButton(Button button)
@@ -101,21 +101,22 @@ public sealed class MainForm : Form
             _report = await Task.Run(DeviceScanner.Scan);
             foreach (var d in _report.Devices)
             {
-                var state = d.Category switch { "missing" => "DRIVER MISSING", "problem" => "DEVICE ISSUE", _ => "WORKING" };
+                var state = d.Category switch { "missing" => "DRIVER MISSING", "problem" => "DEVICE ISSUE", "unknown" => "CHECK STATUS", _ => "WORKING" };
                 var item = new ListViewItem(d.Name);
                 item.SubItems.Add(state);
                 item.SubItems.Add(d.ProblemCode?.ToString() ?? "Unknown");
                 item.SubItems.Add(d.DriverProvider ?? "—");
                 item.SubItems.Add(d.DriverVersion ?? "—");
-                item.Tag = d;
                 if (d.Category == "missing") item.ForeColor = Color.Salmon;
                 else if (d.Category == "problem") item.ForeColor = Color.Khaki;
+                else if (d.Category == "unknown") item.ForeColor = Color.LightGray;
                 _devices.Items.Add(item);
             }
             int working = _report.Devices.Count(x => x.Category == "working");
             int missing = _report.Devices.Count(x => x.Category == "missing");
             int problem = _report.Devices.Count(x => x.Category == "problem");
-            _summary.Text = $"Scanned {_report.Devices.Count} devices     •     Working: {working}     •     Missing driver: {missing}     •     Device issues: {problem}";
+            int unknown = _report.Devices.Count(x => x.Category == "unknown");
+            _summary.Text = $"Scanned {_report.Devices.Count} devices     •     Working: {working}     •     Missing: {missing}     •     Issues: {problem}     •     Unclear: {unknown}";
             _computer.Text = $"{_report.Computer.Name}  |  {_report.Computer.Manufacturer} {_report.Computer.Model}  |  {_report.Computer.Windows}  |  {_report.Computer.Architecture}";
             _status.Text = $"Scan completed at {_report.ScannedAt.LocalDateTime:g}. No system settings were changed.";
             _export.Enabled = true;
