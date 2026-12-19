@@ -1,41 +1,51 @@
 const { chromium } = require("playwright");
 
 (async () => {
+  const origin = "https://colony-driver.pages.dev";
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     page.on("console", msg => console.log("BROWSER:", msg.type(), msg.text()));
     page.on("pageerror", error => console.error("PAGEERROR:", error.message));
+    await page.goto(origin + "/", { waitUntil: "domcontentloaded", timeout: 60000 });
 
-    await page.goto("https://colony-driver.pages.dev/", {
-      waitUntil: "domcontentloaded",
-      timeout: 60000
-    });
+    let initialPermission = "unsupported";
+    try {
+      initialPermission = await page.evaluate(async () =>
+        (await navigator.permissions.query({ name: "loopback-network" })).state
+      );
+    } catch {}
+    console.log("LOOPBACK PERMISSION BEFORE GRANT:", initialPermission);
 
-    const result = await page.evaluate(async () => {
-      const health = await fetch("http://127.0.0.1:47831/health", { mode: "cors" });
-      if (!health.ok) throw new Error("Health fetch returned HTTP " + health.status);
+    // Simulate the user's explicit approval for this origin only.
+    // This keeps Chromium LNA enabled; it does not bypass browser security.
+    await context.grantPermissions(["loopback-network"], { origin });
+    const granted = await page.evaluate(async () =>
+      (await navigator.permissions.query({ name: "loopback-network" })).state
+    );
+    if (granted !== "granted") throw new Error("Chromium did not grant loopback-network.");
 
-      const response = await fetch("http://127.0.0.1:47831/scan", {
-        method: "POST",
-        mode: "cors",
-        headers: { "Content-Type": "application/json" },
-        body: "{}"
-      });
-      if (!response.ok) throw new Error("Scan fetch returned HTTP " + response.status);
-
-      const data = await response.json();
-      if (!data.computer || !Array.isArray(data.devices) || data.devices.length === 0) {
-        throw new Error("Browser received incomplete scan data");
-      }
-      return { deviceCount: data.devices.length, computer: data.computer };
-    });
-
-    console.log("REAL CHROMIUM PASS:", JSON.stringify(result));
+    await page.locator("#scanBtn").click();
+    await page.waitForFunction(() =>
+      (document.querySelector("#scanSummary")?.textContent || "").includes("Scan completed.") ||
+      (document.querySelector("#scanSummary")?.textContent || "").includes("Could not connect") ||
+      (document.querySelector("#scanSummary")?.textContent || "").includes("blocked"),
+      { timeout: 60000 }
+    );
+    const result = await page.evaluate(() => ({
+      summary: document.querySelector("#scanSummary")?.textContent || "",
+      computer: document.querySelector("#computerInfo")?.textContent || "",
+      deviceCount: document.querySelectorAll("#deviceResults .scan-row").length
+    }));
+    if (!result.summary.includes("Scan completed.") || result.deviceCount < 1)
+      throw new Error("Chromium scan returned incomplete data: " + JSON.stringify(result));
+    console.log("REAL CHROMIUM LNA PASS:", JSON.stringify({ initialPermission, granted, ...result }));
+    await context.close();
   } finally {
     await browser.close();
   }
 })().catch(error => {
-  console.error("REAL CHROMIUM FAIL:", error);
+  console.error("REAL CHROMIUM LNA FAIL:", error);
   process.exit(1);
 });
