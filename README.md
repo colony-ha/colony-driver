@@ -1,47 +1,53 @@
 # COLONY DRIVER HUB
 
-COLONY DRIVER HUB is a Windows device and driver diagnostic project. Its first prototype uses a **read-only local PowerShell scanner** and a static website that displays the resulting JSON report.
+COLONY DRIVER HUB is a Windows 10/11 device and driver diagnostic project. The customer-facing direction is a native Windows desktop app: the customer opens the app and presses **Scan this PC**. They are not asked to open PowerShell, type commands, or manually create a report.
 
-## Current prototype
+## Current development status
 
-- Reads Windows Plug and Play device status.
-- Collects device names, classes, instance IDs, hardware IDs, problem codes, and available signed-driver provider/version/INF details.
-- Classifies devices as:
-  - `working`: Windows reports status OK and problem code 0.
-  - `missing`: Windows reports problem code 28 (driver not installed).
-  - `problem`: another non-zero problem code or a non-OK device status.
-- Exports a JSON report locally.
-- Website imports and displays the report in the browser. The report is not uploaded.
+- [x] Initial read-only Windows scanner prototype.
+- [x] Native Windows desktop app foundation (C# / .NET 8 WinForms).
+- [x] Reads Plug and Play device names, classes, instance IDs, hardware IDs, status and problem codes through Windows management data.
+- [x] Reads available signed-driver provider, version, date and INF metadata.
+- [x] Distinguishes an explicit missing-driver code (28), other device errors, confirmed working status (code 0 + status OK), and unclear status.
+- [x] Re-scan reads the current Windows state again; it does not assume that a download or installation succeeded.
+- [x] Local JSON report export.
+- [x] GitHub Actions workflow to publish a self-contained Windows x64 build artifact.
+- [ ] Validate compilation and behavior on physical Windows 10/11 PCs.
+- [ ] Add verified, hardware-ID-matched official driver source links.
+- [ ] Add signed installer / trusted code-signing identity before public customer distribution.
+- [ ] Replace the website's manual JSON import flow with a clear app download and report handoff.
 
-## Run the scanner (Windows 10/11)
+## Customer experience target
 
-1. Download `scanner/Scan-ColonyDrivers.ps1` from this repository.
-2. Open PowerShell in the downloaded file's folder.
-3. Run:
+1. Download and install/open the COLONY DRIVER HUB app.
+2. Press **Scan this PC**.
+3. Review the computer details and device results.
+4. Install a driver only from a verified manufacturer or trusted official source.
+5. Press **Scan again**. The app queries Windows again and reflects the actual current device state.
 
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scan-ColonyDrivers.ps1
-   ```
+The scanner is read-only. It does not install, update, remove, or modify drivers. It does not require administrator elevation for its intended inventory scan. It does not upload the scan report.
 
-4. The scanner creates `colony-driver-report.json` in the current folder.
-5. Open the COLONY DRIVER HUB website and import that JSON file.
+## Accuracy rules
 
-To choose another output location:
+- Windows problem code 28 is classified as missing.
+- Other non-zero problem codes are classified as device issues, not as a missing driver.
+- Working is used only when Windows reports problem code 0 and status OK.
+- Missing or inconsistent status data is shown as unknown, not guessed to be working.
+- A working device does not prove that its driver is the newest available version.
+- No driver recommendation should be shown unless its hardware ID, Windows version and architecture are matched to a verified official source.
+- A new scan reads current Windows data. The app must never mark a driver as fixed just because a file was downloaded.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scan-ColonyDrivers.ps1 -OutputPath "$env:USERPROFILE\Desktop\colony-driver-report.json"
-```
+## Build
 
-## Important accuracy limits
+The GitHub Actions workflow builds a self-contained Windows x64 executable and uploads it as a workflow artifact. This is a development build, not yet a signed public installer. Windows SmartScreen may warn about unsigned development builds; do not instruct customers to bypass Windows security warnings.
 
-- This prototype does not install, update, remove, or modify drivers.
-- A problem code other than 28 is **not** labelled as a missing driver. It is shown as a device issue.
-- A working status means Windows currently reports the device as OK; it does not prove the driver is the newest available version.
-- Driver update recommendations and download links are not implemented yet. They must be matched against hardware IDs, Windows version, and architecture, and should prefer the device manufacturer's official support source.
-- A fresh scan creates a new report. Import the new report after installing a driver to see the updated Windows state.
-- The scanner has not yet been validated on multiple physical PCs. Treat this as an early prototype, not a production diagnostic utility.
+## Project structure
 
-## Project files
+- index.html — Cloudflare Pages website (the existing report viewer is a prototype).
+- app/ColonyDriverHub/ — native Windows desktop application.
+- scanner/Scan-ColonyDrivers.ps1 — legacy prototype scanner; not the intended customer workflow.
+- .github/workflows/build-windows-app.yml — automated Windows build.
 
-- `index.html` — static report viewer for Cloudflare Pages.
-- `scanner/Scan-ColonyDrivers.ps1` — local read-only Windows scanner.
+## Important
+
+This project is still under development and has not yet been validated on multiple physical PCs. Do not describe it as production-ready until the build succeeds and hardware tests are completed.
