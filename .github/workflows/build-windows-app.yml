@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'app/**'
+      - 'index.html'
       - 'installer/**'
       - 'scripts/**'
       - '.github/workflows/build-windows-app.yml'
