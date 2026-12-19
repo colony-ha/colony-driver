@@ -86,6 +86,21 @@ internal static class LocalAgent
                     await RespondAsync(stream, 200, "OK", new { service = "COLONY DRIVER HUB", agent = true, ready = true, version = "0.2.0" }, origin);
                     return;
                 }
+                if (path == "/specifications" && method == "GET")
+                {
+                    try
+                    {
+                        var specifications = await Task.Run(HardwareSpecifications.Read);
+                        await RespondAsync(stream, 200, "OK", specifications, origin);
+                    }
+                    catch (Exception specsError)
+                    {
+                        WriteLog("Hardware specifications read failed: " + specsError);
+                        await RespondAsync(stream, 500, "Internal Server Error",
+                            new { error = "specifications_failed", message = specsError.Message }, origin);
+                    }
+                    return;
+                }
                 if (path == "/scan" && method == "POST")
                 {
                     try
