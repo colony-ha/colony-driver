@@ -198,9 +198,12 @@ scanBtn.addEventListener("click",async()=>{
    if(d.category!=="working"){
     const hardwareId=Array.isArray(d.hardwareIds)?d.hardwareIds.find(id=>typeof id==="string"&&id.trim()):"";
     const searchTerms=hardwareId||[d.name,d.driverProvider,c.windows,c.architecture].filter(Boolean).join(" ");
+    const isLenovo20G8Bosch=/lenovo/i.test(c.manufacturer||"")&&/20G8/i.test(c.model||"")&&/bosch accelerometer/i.test(d.name||"");
     const driverLink=document.createElement("a");
     driverLink.className="driver-link";
-    driverLink.href="https://www.catalog.update.microsoft.com/Search.aspx?q="+encodeURIComponent(searchTerms);
+    driverLink.href=isLenovo20G8Bosch
+      ?"https://support.lenovo.com/us/en/downloads/ds112497-bosch-driver-for-windows-10-64-bit-81-64-bit-thinkpad-yoga-11e-type-20g8-20ga"
+      :"https://www.catalog.update.microsoft.com/Search.aspx?q="+encodeURIComponent(searchTerms);
     driverLink.target="_blank";
     driverLink.rel="noopener noreferrer";
     driverLink.textContent="↓ "+tx("findDriver");
